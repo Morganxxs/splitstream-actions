@@ -37,6 +37,7 @@ forced to `false`. `since` is not settable on this path.
 | `since` | — | Cycle start boundary (ISO 8601). Required for cycle 0 and dry runs; otherwise the last committed manifest's `generatedAt`. |
 | `dry_run` | `false` | Compute the manifest and root only; skips queries, relay, and the manifest commit. |
 | `commit_manifest` | `true` | Commit the generated manifest as the audit trail. |
+| `malware_scan` | `true` | Scan the checkout for malware indicators before computing the manifest; fails the run on high/critical findings. |
 
 The workflow requests `contents: write`, `issues: read`, `pull-requests: read`.
 

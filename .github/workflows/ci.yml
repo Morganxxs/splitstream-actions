@@ -30,6 +30,13 @@ jobs:
       - name: Typecheck, unit tests, and ncc build
         run: npm run check
 
+      # Scans the whole checkout (not just changed files) for leaked keys,
+      # download-and-run shell lines, reverse shells, cryptominers, obfuscated
+      # eval, and Unicode bidi-control characters. Fails on high/critical
+      # findings. Same scanner the Action runs before each cycle.
+      - name: Malware scan
+        run: npm run scan
+
   contract:
     name: Soroban contract
     runs-on: ubuntu-latest

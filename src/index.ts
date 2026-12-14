@@ -15,6 +15,7 @@ import { countIssuesByContributor } from './counts.js';
 import { buildManifest, computePayouts, readLastManifestWindow } from './manifest.js';
 import { buildMerkleRoot } from './merkle.js';
 import { queryCycleInfo, relayCycleRoot } from './relay.js';
+import { formatFinding, isBlocking, scanDirectory } from './scanner.js';
 
 /**
  * Orchestrator:
@@ -77,6 +78,7 @@ async function main(): Promise<void> {
   const rpcUrlInput = core.getInput('rpc_url');
   const cycleIdInput = core.getInput('cycle_id');
   const sinceInput = core.getInput('since');
+  const malwareScan = core.getInput('malware_scan').trim() !== 'false';
 
   const githubToken = process.env.GITHUB_TOKEN;
   if (githubToken === undefined || githubToken === '') {
@@ -85,6 +87,26 @@ async function main(): Promise<void> {
   const oracleSecret = process.env.ORACLE_SECRET_KEY;
   if (!dryRun && (oracleSecret === undefined || oracleSecret === '')) {
     throw new ActionError('ORACLE_SECRET_KEY environment variable is required unless dry_run=true');
+  }
+
+  // --- malware protection scan ---
+  if (malwareScan) {
+    const findings = scanDirectory(process.cwd());
+    for (const finding of findings) {
+      const line = formatFinding(finding);
+      if (isBlocking(finding)) core.error(line);
+      else core.warning(line);
+    }
+    const blocking = findings.filter(isBlocking);
+    if (blocking.length > 0) {
+      throw new ActionError(
+        `malware scan failed with ${blocking.length} high/critical finding(s); ` +
+          `fix them or set malware_scan=false to bypass`,
+      );
+    }
+    core.info(`malware scan OK: ${findings.length} low/medium finding(s)`);
+  } else {
+    core.warning('malware_scan=false: skipping malware protection scan');
   }
 
   // --- registry (fail loudly on malformed entries; never skip) ---

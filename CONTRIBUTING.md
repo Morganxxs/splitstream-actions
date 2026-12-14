@@ -69,6 +69,8 @@ contracts/vault/src/test.rs  Rust tests incl. the shared golden Merkle fixture
 ```bash
 npm run typecheck   # strict TS, no implicit any
 npm test            # vitest — unit tests always run
+npm run build       # ncc bundles dist/index.js and dist/scan/index.js
+npm run scan        # malware scan of the checkout — CI runs this on every PR
 
 cargo test --workspace   # contract unit tests (incl. cross-language Merkle golden)
 cargo fmt --all -- --check

@@ -50,6 +50,14 @@ inputs:
       written as the audit trail before the relay step runs.
     required: false
     default: "manifests"
+  malware_scan:
+    description: >-
+      Scan the checked-out repository for malware indicators (leaked keys,
+      download-and-run shell lines, reverse shells, cryptominers, obfuscated
+      eval) before computing the manifest. Fails the run on high/critical
+      findings. Set to "false" to skip.
+    required: false
+    default: "true"
 
 outputs:
   cycle_id:

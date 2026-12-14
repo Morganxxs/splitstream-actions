@@ -115,6 +115,10 @@ since / last committed manifest ─┼─► ingest (Octokit) ─► counts ─�
 GITHUB_TOKEN / ORACLE_SECRET ┘                                                     └─► manifests/cycle-<id>.json
 ```
 
+0. **Malware scan** — unless `malware_scan: false`, static-scans the checkout
+   for leaked keys, download-and-run shell lines, reverse shells, cryptominers,
+   obfuscated `eval`, remote code loading, and Unicode bidi-control characters.
+   High/critical findings fail the run; low/medium ones are warnings.
 1. **Registry** — loads and zod-validates `.github/splitstream.yml`. Any
    malformed strkey, duplicate handle, empty repo list, or missing
    `vaultContract` fails the run loudly (`core.setFailed`, non-zero exit).
@@ -285,6 +289,7 @@ See [`action.yml`](action.yml) for the full reference. Key inputs:
 | `config_path` | no | Path to the registry (default `.github/splitstream.yml`). |
 | `rpc_url` | no | Soroban RPC override; defaults from `network`. |
 | `manifest_dir` | no | Manifest output dir (default `manifests`). |
+| `malware_scan` | no | Scan the checkout for malware indicators before building the manifest and fail on high/critical findings (default `true`). |
 
 Outputs: `cycle_id`, `manifest_path`, `merkle_root`, `dust_remainder`, `dry_run`.
 
