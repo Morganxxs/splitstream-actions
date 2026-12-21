@@ -58,6 +58,15 @@ inputs:
       findings. Set to "false" to skip.
     required: false
     default: "true"
+  malware_scan_severity_threshold:
+    description: >-
+      Lowest finding severity that fails the malware scan: low, medium, high,
+      or critical. Findings below it are reported as warnings only. "high"
+      (the default) blocks on high and critical findings; "medium" also blocks
+      on medium findings; "critical" blocks only on critical ones. Any other
+      value fails the run.
+    required: false
+    default: "high"
   exclude_authors:
     description: >-
       Optional comma-separated list of GitHub handles whose merged PRs should be

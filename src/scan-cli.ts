@@ -14,7 +14,7 @@ import { formatFinding, isBlocking, renderFindingsSummaryMarkdown, scanDirectory
  */
 const root = process.argv[2] ?? process.cwd();
 const findings = scanDirectory(root);
-const blocking = findings.filter(isBlocking);
+const blocking = findings.filter((finding) => isBlocking(finding));
 
 for (const finding of findings) {
   const level = isBlocking(finding) ? 'error' : 'warning';

@@ -105110,8 +105110,37 @@ function scanDirectory(rootDir, options = {}) {
     walk(rootDir);
     return findings;
 }
-function isBlocking(finding) {
-    return finding.severity === 'high' || finding.severity === 'critical';
+/** Severities from least to most severe. */
+const SEVERITIES = ['low', 'medium', 'high', 'critical'];
+/** Findings at or above this severity block a run unless configured otherwise. */
+const DEFAULT_SEVERITY_THRESHOLD = 'high';
+/**
+ * Parses the severity threshold input (case-insensitive, surrounding
+ * whitespace ignored). Empty means the default (`high`). Anything other than
+ * low, medium, high, or critical throws, so a typo never silently loosens the
+ * scan.
+ */
+function parseSeverityThreshold(value) {
+    const normalized = (value ?? '').trim().toLowerCase();
+    if (normalized === '')
+        return DEFAULT_SEVERITY_THRESHOLD;
+    if (!SEVERITIES.includes(normalized)) {
+        throw new Error(`invalid malware scan severity threshold "${value}" (expected one of ${SEVERITIES.join(', ')})`);
+    }
+    return normalized;
+}
+/** The severities that block at `threshold`, joined for messages: "high/critical". */
+function blockingSeveritiesLabel(threshold = DEFAULT_SEVERITY_THRESHOLD) {
+    return SEVERITIES.slice(SEVERITIES.indexOf(threshold)).join('/');
+}
+/**
+ * True when the finding's severity is at or above `threshold` (default
+ * `high`, i.e. high and critical block; `medium` also blocks medium findings;
+ * `critical` blocks only critical ones). Findings below the threshold are
+ * warnings only.
+ */
+function isBlocking(finding, threshold = DEFAULT_SEVERITY_THRESHOLD) {
+    return SEVERITIES.indexOf(finding.severity) >= SEVERITIES.indexOf(threshold);
 }
 function formatFinding(finding) {
     return `${finding.file}:${finding.line} [${finding.severity}] ${finding.rule}: ${finding.message}`;
@@ -105125,14 +105154,14 @@ function escapeTableCell(value) {
  * (`core.summary`), so reviewers see them on the run page. Rows are capped;
  * any overflow is reported as a count, never silently dropped.
  */
-function renderFindingsSummaryMarkdown(findings, maxRows = 50) {
+function renderFindingsSummaryMarkdown(findings, maxRows = 50, threshold = DEFAULT_SEVERITY_THRESHOLD) {
     const lines = ['## Malware scan findings', ''];
     if (findings.length === 0) {
         lines.push('No findings.');
         return lines.join('\n');
     }
-    const blocking = findings.filter(isBlocking).length;
-    lines.push(`${findings.length} finding(s), ${blocking} blocking (high/critical).`, '', '| File | Line | Severity | Rule | Message |', '| --- | ---: | --- | --- | --- |');
+    const blocking = findings.filter((finding) => isBlocking(finding, threshold)).length;
+    lines.push(`${findings.length} finding(s), ${blocking} blocking (${blockingSeveritiesLabel(threshold)}).`, '', '| File | Line | Severity | Rule | Message |', '| --- | ---: | --- | --- | --- |');
     for (const finding of findings.slice(0, maxRows)) {
         lines.push(`| ${escapeTableCell(finding.file)} | ${finding.line} | ${finding.severity} | ` +
             `${escapeTableCell(finding.rule)} | ${escapeTableCell(finding.message)} |`);
@@ -105213,6 +105242,13 @@ async function main() {
     const cycleIdInput = getInput('cycle_id');
     const sinceInput = getInput('since');
     const malwareScan = getInput('malware_scan').trim() !== 'false';
+    let scanThreshold;
+    try {
+        scanThreshold = parseSeverityThreshold(getInput('malware_scan_severity_threshold'));
+    }
+    catch (error) {
+        throw new ActionError(error.message);
+    }
     const excludeAuthorsInput = getInput('exclude_authors');
     const excludedAuthors = excludeAuthorsInput
         .split(',')
@@ -105231,20 +105267,21 @@ async function main() {
         const findings = scanDirectory(external_node_process_default().cwd());
         for (const finding of findings) {
             const line = formatFinding(finding);
-            if (isBlocking(finding))
+            if (isBlocking(finding, scanThreshold))
                 error(line);
             else
                 core_warning(line);
         }
-        const blocking = findings.filter(isBlocking);
+        const blocking = findings.filter((finding) => isBlocking(finding, scanThreshold));
+        const blockingLabel = blockingSeveritiesLabel(scanThreshold);
         if ((external_node_process_default()).env.GITHUB_STEP_SUMMARY) {
-            await summary_summary.addRaw(renderFindingsSummaryMarkdown(findings), true).write();
+            await summary_summary.addRaw(renderFindingsSummaryMarkdown(findings, 50, scanThreshold), true).write();
         }
         if (blocking.length > 0) {
-            throw new ActionError(`malware scan failed with ${blocking.length} high/critical finding(s); ` +
-                `fix them or set malware_scan=false to bypass`);
+            throw new ActionError(`malware scan failed with ${blocking.length} ${blockingLabel} finding(s) ` +
+                `(malware_scan_severity_threshold=${scanThreshold}); fix them or set malware_scan=false to bypass`);
         }
-        info(`malware scan OK: ${findings.length} low/medium finding(s)`);
+        info(`malware scan OK: ${findings.length} non-blocking finding(s) below ${scanThreshold} severity`);
     }
     else {
         core_warning('malware_scan=false: skipping malware protection scan');

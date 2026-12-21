@@ -16,7 +16,15 @@ import {
 } from './manifest.js';
 import { buildMerkleRoot } from './merkle.js';
 import { createRelayContextForRun, queryCycleInfo, relayCycleRoot } from './relay.js';
-import { formatFinding, isBlocking, renderFindingsSummaryMarkdown, scanDirectory } from './scanner.js';
+import {
+  blockingSeveritiesLabel,
+  formatFinding,
+  isBlocking,
+  parseSeverityThreshold,
+  renderFindingsSummaryMarkdown,
+  scanDirectory,
+  type Severity,
+} from './scanner.js';
 
 /**
  * Orchestrator:
@@ -80,6 +88,12 @@ async function main(): Promise<void> {
   const cycleIdInput = core.getInput('cycle_id');
   const sinceInput = core.getInput('since');
   const malwareScan = core.getInput('malware_scan').trim() !== 'false';
+  let scanThreshold: Severity;
+  try {
+    scanThreshold = parseSeverityThreshold(core.getInput('malware_scan_severity_threshold'));
+  } catch (error) {
+    throw new ActionError((error as Error).message);
+  }
   const excludeAuthorsInput = core.getInput('exclude_authors');
   const excludedAuthors = excludeAuthorsInput
     .split(',')
@@ -100,20 +114,23 @@ async function main(): Promise<void> {
     const findings = scanDirectory(process.cwd());
     for (const finding of findings) {
       const line = formatFinding(finding);
-      if (isBlocking(finding)) core.error(line);
+      if (isBlocking(finding, scanThreshold)) core.error(line);
       else core.warning(line);
     }
-    const blocking = findings.filter(isBlocking);
+    const blocking = findings.filter((finding) => isBlocking(finding, scanThreshold));
+    const blockingLabel = blockingSeveritiesLabel(scanThreshold);
     if (process.env.GITHUB_STEP_SUMMARY) {
-      await core.summary.addRaw(renderFindingsSummaryMarkdown(findings), true).write();
+      await core.summary.addRaw(renderFindingsSummaryMarkdown(findings, 50, scanThreshold), true).write();
     }
     if (blocking.length > 0) {
       throw new ActionError(
-        `malware scan failed with ${blocking.length} high/critical finding(s); ` +
-          `fix them or set malware_scan=false to bypass`,
+        `malware scan failed with ${blocking.length} ${blockingLabel} finding(s) ` +
+          `(malware_scan_severity_threshold=${scanThreshold}); fix them or set malware_scan=false to bypass`,
       );
     }
-    core.info(`malware scan OK: ${findings.length} low/medium finding(s)`);
+    core.info(
+      `malware scan OK: ${findings.length} non-blocking finding(s) below ${scanThreshold} severity`,
+    );
   } else {
     core.warning('malware_scan=false: skipping malware protection scan');
   }
