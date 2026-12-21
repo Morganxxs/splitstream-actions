@@ -21,6 +21,7 @@ rustup target add wasm32v1-none   # already declared in rust-toolchain.toml
 | `npm run test:watch` | vitest in watch mode. |
 | `npm run test:integration` | `vitest run test/relay.integration.test.ts` — gated, see below. |
 | `npm run verify:manifest` | Validate `manifests/cycle-<id>.json` (version, shape) and re-derive each Merkle root; exits non-zero on missing, malformed, unsupported, or mismatched manifests. Pass a cycle id or path to check one file. |
+| `npm run scan` | Malware scan of the checkout (CI runs it on every PR); exits 1 on high/critical findings. Pass `-- --format json` to print a JSON report (`{ version, total, blocking, findings }`, each finding with `file`, `line`, `rule`, `severity`, `message`) to stdout, and/or `-- --output <path>` to write that report to a file. |
 | `npm run build` | `ncc build src/index.ts -o dist` plus the `dist/scan` and `dist/verify-manifest` CLI bundles. |
 | `npm run check` | `typecheck` + `test` + `build`. This is exactly what the Node CI job runs on every push and PR to `main`. |
 | `cargo test --workspace` | Contract unit tests, including the cross-language Merkle golden fixture. |

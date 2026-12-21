@@ -28139,9 +28139,12 @@ module.exports = {
 
 __nccwpck_require__.a(module, async (__webpack_handle_async_dependencies__, __webpack_async_result__) => { try {
 /* harmony import */ var _actions_core__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2782);
-/* harmony import */ var node_process__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(1708);
-/* harmony import */ var node_process__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__nccwpck_require__.n(node_process__WEBPACK_IMPORTED_MODULE_1__);
-/* harmony import */ var _scanner_js__WEBPACK_IMPORTED_MODULE_2__ = __nccwpck_require__(9646);
+/* harmony import */ var node_fs__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(3024);
+/* harmony import */ var node_fs__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__nccwpck_require__.n(node_fs__WEBPACK_IMPORTED_MODULE_1__);
+/* harmony import */ var node_process__WEBPACK_IMPORTED_MODULE_2__ = __nccwpck_require__(1708);
+/* harmony import */ var node_process__WEBPACK_IMPORTED_MODULE_2___default = /*#__PURE__*/__nccwpck_require__.n(node_process__WEBPACK_IMPORTED_MODULE_2__);
+/* harmony import */ var _scanner_js__WEBPACK_IMPORTED_MODULE_3__ = __nccwpck_require__(9729);
+
 
 
 
@@ -28154,23 +28157,48 @@ __nccwpck_require__.a(module, async (__webpack_handle_async_dependencies__, __we
  * present; low/medium findings are annotations only. When running in GitHub
  * Actions, a markdown table of findings is also written to the job summary
  * (`core.summary`) so reviewers see them on the run page.
+ *
+ * Usage: scan [root] [--format text|json] [--output <path>]
+ *   --format json   print a JSON report ({ version, total, blocking, findings[] },
+ *                   each finding with file, line, rule, severity, message) to
+ *                   stdout instead of annotations; status lines go to stderr.
+ *   --output path   also write the JSON report to <path> (any format).
  */
-const root = (node_process__WEBPACK_IMPORTED_MODULE_1___default().argv)[2] ?? node_process__WEBPACK_IMPORTED_MODULE_1___default().cwd();
-const findings = (0,_scanner_js__WEBPACK_IMPORTED_MODULE_2__/* .scanDirectory */ .vc)(root);
-const blocking = findings.filter(_scanner_js__WEBPACK_IMPORTED_MODULE_2__/* .isBlocking */ .Us);
-for (const finding of findings) {
-    const level = (0,_scanner_js__WEBPACK_IMPORTED_MODULE_2__/* .isBlocking */ .Us)(finding) ? 'error' : 'warning';
-    console.log(`::${level} file=${finding.file},line=${finding.line},title=${finding.rule}::${(0,_scanner_js__WEBPACK_IMPORTED_MODULE_2__/* .formatFinding */ .tf)(finding)}`);
+let args;
+try {
+    args = (0,_scanner_js__WEBPACK_IMPORTED_MODULE_3__/* .parseScanArgs */ .my)(node_process__WEBPACK_IMPORTED_MODULE_2___default().argv.slice(2));
 }
-if ((node_process__WEBPACK_IMPORTED_MODULE_1___default().env).GITHUB_STEP_SUMMARY) {
-    await _actions_core__WEBPACK_IMPORTED_MODULE_0__/* .summary */ .z.addRaw((0,_scanner_js__WEBPACK_IMPORTED_MODULE_2__/* .renderFindingsSummaryMarkdown */ .uY)(findings), true).write();
+catch (error) {
+    console.error(`scan: ${error.message}`);
+    console.error('usage: scan [root] [--format text|json] [--output <path>]');
+    node_process__WEBPACK_IMPORTED_MODULE_2___default().exit(2);
 }
-if (blocking.length > 0) {
-    console.error(`malware scan failed: ${blocking.length} high/critical finding(s) in ${root}`);
-    (node_process__WEBPACK_IMPORTED_MODULE_1___default().exitCode) = 1;
+const root = args.root ?? node_process__WEBPACK_IMPORTED_MODULE_2___default().cwd();
+const findings = (0,_scanner_js__WEBPACK_IMPORTED_MODULE_3__/* .scanDirectory */ .vc)(root);
+const blocking = findings.filter(_scanner_js__WEBPACK_IMPORTED_MODULE_3__/* .isBlocking */ .Us);
+const json = args.format === 'json';
+if (json) {
+    node_process__WEBPACK_IMPORTED_MODULE_2___default().stdout.write((0,_scanner_js__WEBPACK_IMPORTED_MODULE_3__/* .renderFindingsJson */ .lg)(findings));
 }
 else {
-    console.log(`malware scan OK: ${findings.length} low/medium finding(s) in ${root}`);
+    for (const finding of findings) {
+        const level = (0,_scanner_js__WEBPACK_IMPORTED_MODULE_3__/* .isBlocking */ .Us)(finding) ? 'error' : 'warning';
+        console.log(`::${level} file=${finding.file},line=${finding.line},title=${finding.rule}::${(0,_scanner_js__WEBPACK_IMPORTED_MODULE_3__/* .formatFinding */ .tf)(finding)}`);
+    }
+}
+if (args.output !== undefined) {
+    (0,node_fs__WEBPACK_IMPORTED_MODULE_1__.writeFileSync)(args.output, (0,_scanner_js__WEBPACK_IMPORTED_MODULE_3__/* .renderFindingsJson */ .lg)(findings));
+}
+if ((node_process__WEBPACK_IMPORTED_MODULE_2___default().env).GITHUB_STEP_SUMMARY) {
+    await _actions_core__WEBPACK_IMPORTED_MODULE_0__/* .summary */ .z.addRaw((0,_scanner_js__WEBPACK_IMPORTED_MODULE_3__/* .renderFindingsSummaryMarkdown */ .uY)(findings), true).write();
+}
+const status = json ? console.error : console.log;
+if (blocking.length > 0) {
+    console.error(`malware scan failed: ${blocking.length} high/critical finding(s) in ${root}`);
+    (node_process__WEBPACK_IMPORTED_MODULE_2___default().exitCode) = 1;
+}
+else {
+    status(`malware scan OK: ${findings.length} low/medium finding(s) in ${root}`);
 }
 
 __webpack_async_result__();
@@ -28178,7 +28206,7 @@ __webpack_async_result__();
 
 /***/ }),
 
-/***/ 9646:
+/***/ 9729:
 /***/ ((__unused_webpack_module, __webpack_exports__, __nccwpck_require__) => {
 
 
@@ -28186,14 +28214,16 @@ __webpack_async_result__();
 __nccwpck_require__.d(__webpack_exports__, {
   tf: () => (/* binding */ formatFinding),
   Us: () => (/* binding */ isBlocking),
+  my: () => (/* binding */ parseScanArgs),
+  lg: () => (/* binding */ renderFindingsJson),
   uY: () => (/* binding */ renderFindingsSummaryMarkdown),
   vc: () => (/* binding */ scanDirectory)
 });
 
-// UNUSED EXPORTS: SCAN_RULES, scanText
+// UNUSED EXPORTS: SCAN_RULES, buildJsonReport, scanText
 
-;// CONCATENATED MODULE: external "node:fs"
-const external_node_fs_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:fs");
+// EXTERNAL MODULE: external "node:fs"
+var external_node_fs_ = __nccwpck_require__(3024);
 ;// CONCATENATED MODULE: external "node:path"
 const external_node_path_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:path");
 ;// CONCATENATED MODULE: ./src/scanner.ts
@@ -28370,7 +28400,7 @@ function scanDirectory(rootDir, options = {}) {
     const maxBytes = options.maxFileBytes ?? 2 * 1024 * 1024;
     const findings = [];
     const walk = (dir) => {
-        for (const entry of (0,external_node_fs_namespaceObject.readdirSync)(dir, { withFileTypes: true })) {
+        for (const entry of (0,external_node_fs_.readdirSync)(dir, { withFileTypes: true })) {
             const full = (0,external_node_path_namespaceObject.join)(dir, entry.name);
             const rel = (0,external_node_path_namespaceObject.relative)(rootDir, full);
             if (isIgnored(rel, ignores))
@@ -28383,10 +28413,10 @@ function scanDirectory(rootDir, options = {}) {
             }
             if (!entry.isFile())
                 continue;
-            const stat = (0,external_node_fs_namespaceObject.lstatSync)(full);
+            const stat = (0,external_node_fs_.lstatSync)(full);
             if (stat.size > maxBytes)
                 continue;
-            const content = (0,external_node_fs_namespaceObject.readFileSync)(full, 'utf8');
+            const content = (0,external_node_fs_.readFileSync)(full, 'utf8');
             if (content.includes('\u0000'))
                 continue; // binary
             findings.push(...scanText(rel.split('\\').join('/'), content, options));
@@ -28426,6 +28456,60 @@ function renderFindingsSummaryMarkdown(findings, maxRows = 50) {
         lines.push('', `…and ${findings.length - maxRows} more finding(s) not shown.`);
     }
     return lines.join('\n');
+}
+/**
+ * Builds the JSON report for tooling. Each finding carries exactly file, line,
+ * rule, severity, and message; snippets are left out so leaked secrets are
+ * never copied into a report artifact. Findings keep scan order.
+ */
+function buildJsonReport(findings) {
+    return {
+        version: 1,
+        total: findings.length,
+        blocking: findings.filter(isBlocking).length,
+        findings: findings.map(({ file, line, rule, severity, message }) => ({ file, line, rule, severity, message })),
+    };
+}
+/** Serializes the JSON report (pretty-printed, trailing newline). */
+function renderFindingsJson(findings) {
+    return `${JSON.stringify(buildJsonReport(findings), null, 2)}\n`;
+}
+/**
+ * Parses the scan CLI arguments: an optional root directory, `--format
+ * text|json` (or `--format=...`, default text), and `--output <path>` (or
+ * `--output=...`) to write the JSON report to a file. Unknown flags,
+ * unsupported formats, missing values, and a second root are errors.
+ */
+function parseScanArgs(argv) {
+    const args = { root: undefined, format: 'text', output: undefined };
+    for (let i = 0; i < argv.length; i++) {
+        const arg = argv[i];
+        const [flag, inline] = arg.startsWith('--') ? arg.split(/=(.*)/s, 2) : [arg];
+        if (flag === '--format' || flag === '--output') {
+            const value = inline ?? argv[++i];
+            if (value === undefined || value === '')
+                throw new Error(`${flag} requires a value`);
+            if (flag === '--format') {
+                if (value !== 'text' && value !== 'json') {
+                    throw new Error(`unsupported --format "${value}" (expected text or json)`);
+                }
+                args.format = value;
+            }
+            else {
+                args.output = value;
+            }
+        }
+        else if (arg.startsWith('--')) {
+            throw new Error(`unknown option ${arg}`);
+        }
+        else if (args.root === undefined) {
+            args.root = arg;
+        }
+        else {
+            throw new Error(`unexpected argument ${arg}`);
+        }
+    }
+    return args;
 }
 
 
@@ -28519,6 +28603,13 @@ module.exports = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:dns");
 /***/ ((module) => {
 
 module.exports = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:events");
+
+/***/ }),
+
+/***/ 3024:
+/***/ ((module) => {
+
+module.exports = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:fs");
 
 /***/ }),
 

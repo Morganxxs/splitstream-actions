@@ -105142,6 +105142,60 @@ function renderFindingsSummaryMarkdown(findings, maxRows = 50) {
     }
     return lines.join('\n');
 }
+/**
+ * Builds the JSON report for tooling. Each finding carries exactly file, line,
+ * rule, severity, and message; snippets are left out so leaked secrets are
+ * never copied into a report artifact. Findings keep scan order.
+ */
+function buildJsonReport(findings) {
+    return {
+        version: 1,
+        total: findings.length,
+        blocking: findings.filter(isBlocking).length,
+        findings: findings.map(({ file, line, rule, severity, message }) => ({ file, line, rule, severity, message })),
+    };
+}
+/** Serializes the JSON report (pretty-printed, trailing newline). */
+function renderFindingsJson(findings) {
+    return `${JSON.stringify(buildJsonReport(findings), null, 2)}\n`;
+}
+/**
+ * Parses the scan CLI arguments: an optional root directory, `--format
+ * text|json` (or `--format=...`, default text), and `--output <path>` (or
+ * `--output=...`) to write the JSON report to a file. Unknown flags,
+ * unsupported formats, missing values, and a second root are errors.
+ */
+function parseScanArgs(argv) {
+    const args = { root: undefined, format: 'text', output: undefined };
+    for (let i = 0; i < argv.length; i++) {
+        const arg = argv[i];
+        const [flag, inline] = arg.startsWith('--') ? arg.split(/=(.*)/s, 2) : [arg];
+        if (flag === '--format' || flag === '--output') {
+            const value = inline ?? argv[++i];
+            if (value === undefined || value === '')
+                throw new Error(`${flag} requires a value`);
+            if (flag === '--format') {
+                if (value !== 'text' && value !== 'json') {
+                    throw new Error(`unsupported --format "${value}" (expected text or json)`);
+                }
+                args.format = value;
+            }
+            else {
+                args.output = value;
+            }
+        }
+        else if (arg.startsWith('--')) {
+            throw new Error(`unknown option ${arg}`);
+        }
+        else if (args.root === undefined) {
+            args.root = arg;
+        }
+        else {
+            throw new Error(`unexpected argument ${arg}`);
+        }
+    }
+    return args;
+}
 
 ;// CONCATENATED MODULE: ./src/index.ts
 

@@ -291,3 +291,81 @@ export function renderFindingsSummaryMarkdown(findings: Finding[], maxRows = 50)
   }
   return lines.join('\n');
 }
+
+/** One finding in the machine-readable JSON report. */
+export interface JsonReportFinding {
+  file: string;
+  line: number;
+  rule: string;
+  severity: Severity;
+  message: string;
+}
+
+/** Machine-readable scan report, emitted by `scan --format json`. */
+export interface JsonReport {
+  version: 1;
+  total: number;
+  blocking: number;
+  findings: JsonReportFinding[];
+}
+
+/**
+ * Builds the JSON report for tooling. Each finding carries exactly file, line,
+ * rule, severity, and message; snippets are left out so leaked secrets are
+ * never copied into a report artifact. Findings keep scan order.
+ */
+export function buildJsonReport(findings: Finding[]): JsonReport {
+  return {
+    version: 1,
+    total: findings.length,
+    blocking: findings.filter(isBlocking).length,
+    findings: findings.map(({ file, line, rule, severity, message }) => ({ file, line, rule, severity, message })),
+  };
+}
+
+/** Serializes the JSON report (pretty-printed, trailing newline). */
+export function renderFindingsJson(findings: Finding[]): string {
+  return `${JSON.stringify(buildJsonReport(findings), null, 2)}\n`;
+}
+
+export type ScanOutputFormat = 'text' | 'json';
+
+export interface ScanCliArgs {
+  root: string | undefined;
+  format: ScanOutputFormat;
+  /** When set, the JSON report is also written to this path. */
+  output: string | undefined;
+}
+
+/**
+ * Parses the scan CLI arguments: an optional root directory, `--format
+ * text|json` (or `--format=...`, default text), and `--output <path>` (or
+ * `--output=...`) to write the JSON report to a file. Unknown flags,
+ * unsupported formats, missing values, and a second root are errors.
+ */
+export function parseScanArgs(argv: string[]): ScanCliArgs {
+  const args: ScanCliArgs = { root: undefined, format: 'text', output: undefined };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!;
+    const [flag, inline] = arg.startsWith('--') ? (arg.split(/=(.*)/s, 2) as [string, string?]) : [arg];
+    if (flag === '--format' || flag === '--output') {
+      const value = inline ?? argv[++i];
+      if (value === undefined || value === '') throw new Error(`${flag} requires a value`);
+      if (flag === '--format') {
+        if (value !== 'text' && value !== 'json') {
+          throw new Error(`unsupported --format "${value}" (expected text or json)`);
+        }
+        args.format = value;
+      } else {
+        args.output = value;
+      }
+    } else if (arg.startsWith('--')) {
+      throw new Error(`unknown option ${arg}`);
+    } else if (args.root === undefined) {
+      args.root = arg;
+    } else {
+      throw new Error(`unexpected argument ${arg}`);
+    }
+  }
+  return args;
+}
