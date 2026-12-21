@@ -13,7 +13,12 @@ One workflow run closes one cycle. Everything below happens inside
    is bounded — lines are truncated to 10,000 chars and each file has a 1s
    scan budget; hitting either bound is reported as a low-severity finding
    rather than silently skipped. `.git/`, `node_modules/`, `dist/`,
-   `target/`, and test fixtures are skipped.
+   `target/`, and test fixtures are skipped. A reviewed line can waive one
+   rule with a `splitstream-scan-ignore` comment (same line) or a
+   `splitstream-scan-ignore-next-line` comment (line above), each naming the
+   rule id followed by `-- <reason>`; the
+   reason is mandatory, the waived finding stays visible as a low `suppressed`
+   finding, and a malformed marker is reported as `invalid-suppression`.
 1. **Registry load**. `loadRegistry()` (`src/registry.ts`) reads the file at
    `config_path` (default `.github/splitstream.yml`) and validates it against
    the strict zod schema in `schemas/splitstream.schema.ts`. Invalid YAML, a

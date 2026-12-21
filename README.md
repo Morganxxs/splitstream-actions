@@ -300,6 +300,31 @@ the chain. Each run also uploads its generated manifest as an artifact for 90
 days. A dry run dispatched from an open PR's exact head commit posts or updates a
 comment with the computed cycle id, Merkle root, and dust remainder. The
 `malware_scan` dispatch input can be disabled only for a reviewed false positive.
+Prefer an [inline suppression](#suppressing-a-reviewed-scanner-finding) for a
+single reviewed line; it keeps the rest of the scan in force.
+
+### Suppressing a reviewed scanner finding
+
+A reviewed line can waive exactly one scanner rule with a comment that says why
+it is safe, either on the line itself or on the line directly above it:
+
+```js
+const render = compile(tpl); // splitstream-scan-ignore new-function -- template is a build-time literal
+```
+
+```sh
+# splitstream-scan-ignore-next-line download-and-run -- pinned installer, checksum verified below
+./fetch-and-install.sh
+```
+
+Any comment style works (`//`, `#`, `/* ... */`, `<!-- ... -->`). The rule id
+is the one shown in the finding (for example `new-function`), one per comment;
+other rules on the same line still fire. The reason after `--` is required and
+must be at least 10 characters. A suppressed finding is still reported as a
+non-blocking `suppressed` finding (severity low) carrying the waived rule and
+the reason, so reviewers see every waiver on the run page. A marker with no rule
+id, an unknown rule id, or a missing or too-short reason suppresses nothing and
+is itself reported as `invalid-suppression` (severity medium).
 
 ## Action inputs & outputs
 

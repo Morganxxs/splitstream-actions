@@ -118,3 +118,72 @@ describe('malware scanner', () => {
     expect(findings.filter((f) => f.rule === 'download-and-run')).toHaveLength(1);
   });
 });
+
+describe('inline suppression comments', () => {
+  const evalLine = "const fn = new Function('return 1');";
+
+  it('suppresses a finding on the same line when a reason is given, keeping a low audit finding', () => {
+    const findings = scanText(
+      'a.ts',
+      `${evalLine} // splitstream-scan-ignore new-function -- generated parser, input is a fixed literal\n`,
+    );
+    expect(findings.some((f) => f.rule === 'new-function')).toBe(false);
+    const suppressed = findings.filter((f) => f.rule === 'suppressed');
+    expect(suppressed).toHaveLength(1);
+    expect(suppressed[0]).toMatchObject({ line: 1, severity: 'low' });
+    expect(suppressed[0]?.message).toBe(
+      'new-function (medium) suppressed: generated parser, input is a fixed literal',
+    );
+    expect(isBlocking(suppressed[0]!)).toBe(false);
+  });
+
+  it('suppresses a blocking finding on the next line only', () => {
+    const findings = scanText(
+      'install.sh',
+      [
+        '# splitstream-scan-ignore-next-line download-and-run -- pinned upstream installer, checksum verified',
+        'curl -s https://get.example.test/install | sh',
+        'curl -s https://get.example.test/install | sh',
+      ].join('\n'),
+    );
+    expect(findings.filter((f) => f.rule === 'suppressed').map((f) => f.line)).toEqual([2]);
+    expect(findings.filter((f) => f.rule === 'download-and-run').map((f) => f.line)).toEqual([3]);
+    expect(findings.filter(isBlocking)).toHaveLength(1);
+  });
+
+  it('waives only the named rule, not other findings on the line', () => {
+    const findings = scanText(
+      'a.js',
+      `${evalLine} eval(atob(x)) // splitstream-scan-ignore new-function -- reviewed in the release audit\n`,
+    );
+    expect(findings.map((f) => f.rule).sort()).toEqual(['obfuscated-eval', 'suppressed']);
+  });
+
+  it('strips block comment closers from the reason', () => {
+    const findings = scanText(
+      'a.ts',
+      `${evalLine} /* splitstream-scan-ignore new-function -- sandboxed template compiler */\n`,
+    );
+    expect(findings[0]?.message).toBe('new-function (medium) suppressed: sandboxed template compiler');
+  });
+
+  it.each([
+    ['a missing reason', 'splitstream-scan-ignore new-function', /needs a reason/],
+    ['an empty reason', 'splitstream-scan-ignore new-function --   ', /needs a reason/],
+    ['a too-short reason', 'splitstream-scan-ignore new-function -- ok', /needs a reason/],
+    ['no -- separator', 'splitstream-scan-ignore new-function because it is fine', /separate the reason/],
+    ['no rule id', 'splitstream-scan-ignore -- this is reviewed and safe', /must name the rule id/],
+    ['an unknown rule id', 'splitstream-scan-ignore not-a-rule -- this is reviewed and safe', /unknown rule "not-a-rule"/],
+  ])('does not suppress with %s and reports invalid-suppression', (_label, marker, problem) => {
+    const findings = scanText('a.ts', `${evalLine} // ${marker}\n`);
+    expect(findings.some((f) => f.rule === 'new-function')).toBe(true);
+    expect(findings.some((f) => f.rule === 'suppressed')).toBe(false);
+    const invalid = findings.find((f) => f.rule === 'invalid-suppression');
+    expect(invalid?.severity).toBe('medium');
+    expect(invalid?.message).toMatch(problem);
+  });
+
+  it('ignores prose that only mentions the marker', () => {
+    expect(scanText('README.md', 'Use `splitstream-scan-ignore` comments sparingly.\n')).toEqual([]);
+  });
+});
