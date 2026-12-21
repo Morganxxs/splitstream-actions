@@ -136,6 +136,19 @@ export const SCAN_RULES: ScanRule[] = [
     pattern: /\b(?:require|import)\s*\(\s*['"]https?:\/\//,
   },
   {
+    // exec/execFile/spawn (and their *Sync forms) called with a command built
+    // by interpolation — a template literal containing `${...}` or a string
+    // concatenated with `+` — and `shell: true` on the same line. The shell
+    // re-parses the interpolated value, so untrusted input becomes commands.
+    // The template branch uses a lookahead plus a single `[^`]*` run so
+    // matching stays linear on long lines.
+    id: 'shell-injection',
+    severity: 'high',
+    message: 'child_process call with shell: true and an interpolated command (command injection)',
+    pattern:
+      /\b(?:exec|execFile|spawn)(?:Sync)?\s*\(\s*(?:`(?=[^`]*\$\{)[^`]*`|['"][^'"]*['"]\s*\+)[^\n]*?\bshell\s*:\s*true\b/,
+  },
+  {
     id: 'bidi-control',
     severity: 'medium',
     message: 'Unicode bidirectional control character can hide code',

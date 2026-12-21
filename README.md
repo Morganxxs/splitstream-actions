@@ -132,7 +132,9 @@ GITHUB_TOKEN / ORACLE_SECRET ┘                                                
 
 0. **Malware scan** — unless `malware_scan: false`, static-scans the checkout
    for leaked keys, download-and-run shell lines, reverse shells, cryptominers,
-   obfuscated `eval`, remote code loading, and Unicode bidi-control characters.
+   obfuscated `eval`, remote code loading, `child_process` calls that pass an
+   interpolated command with `shell: true` (command injection), and Unicode
+   bidi-control characters.
    High/critical findings fail the run; low/medium ones are warnings.
 1. **Registry** — loads and zod-validates `.github/splitstream.yml`. Any
    malformed strkey, duplicate handle, empty repo list, or missing
