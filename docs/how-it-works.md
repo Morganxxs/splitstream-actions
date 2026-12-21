@@ -6,10 +6,12 @@ One workflow run closes one cycle. Everything below happens inside
 0. **Malware scan**. Unless `malware_scan=false`, `scanDirectory()`
    (`src/scanner.ts`) walks the checked-out repo and flags leaked keys,
    download-and-run shell lines, reverse shells, cryptominers, obfuscated
-   `eval`, remote code loading, `child_process` calls (`exec`, `execFile`,
-   `spawn` and their `Sync` forms) that combine `shell: true` with a command
-   built by template-literal interpolation or `+` concatenation (high: command
-   injection), and Unicode bidi-control characters. High and
+   `eval`, remote code loading, Unicode bidi-control characters, committed
+   `.npmrc` files whose `registry=` / `@scope:registry=` points at a host other
+   than `registry.npmjs.org`, `registry.yarnpkg.com`, or `npm.pkg.github.com`
+   (high), and long high-entropy strings (medium; base64-like tokens of 32+
+   chars with ≥ 4.5 bits/char, or 32+ char hex next to a credential keyword;
+   lockfiles are skipped). High and
    critical findings are errors and fail the run before anything is computed;
    low and medium findings are warnings. A markdown table of findings is
    written to the job summary so reviewers see them on the run page. Matching
@@ -70,8 +72,10 @@ One workflow run closes one cycle. Everything below happens inside
    in a dry run) is written atomically — temp file in the same directory, then
    rename, so a crash cannot leave a truncated manifest — **before** any relay,
    so the on-chain root is always reproducible from a file in git history. New
-   manifests include `"version": 1`; run `npm run verify:manifest` to validate
-   the format version and re-derive the stored Merkle root.
+   manifests include `"version": 1`, and the published JSON Schema is
+   [`schemas/distribution-manifest.schema.json`](../schemas/distribution-manifest.schema.json);
+   run `npm run verify:manifest` to validate the format version and re-derive
+   the stored Merkle root.
 8. **Relay**. Unless `dry_run`, `relayCycleRoot()` (`src/relay.ts`) builds and
    signs `post_cycle_root(cycle_id, root, total_amount)`, submits it via Soroban
    RPC, polls until the transaction lands, and fails the run if it does not.
