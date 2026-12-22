@@ -4,12 +4,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseScanArgs } from '../src/scan-args.js';
 import {
+  blockingSeveritiesLabel,
   buildJsonReport,
   isBlocking,
+  parseSeverityThreshold,
   renderFindingsJson,
   renderFindingsSummaryMarkdown,
   scanDirectory,
   scanText,
+  type Finding,
+  type Severity,
 } from '../src/scanner.js';
 
 describe('malware scanner', () => {
@@ -220,5 +224,61 @@ describe('scan CLI arguments', () => {
     expect(() => parseScanArgs(['--format'], '/cwd')).toThrow(/requires a value/);
     expect(() => parseScanArgs(['--output='], '/cwd')).toThrow(/requires a value/);
     expect(() => parseScanArgs(['a', 'b'], '/cwd')).toThrow(/unexpected argument/);
+  });
+});
+
+describe('severity threshold', () => {
+  const finding = (severity: Severity): Finding => ({
+    file: 'a.ts',
+    line: 1,
+    rule: 'test-rule',
+    severity,
+    message: 'm',
+    snippet: 's',
+  });
+
+  it('blocks on high and critical by default; medium and low only warn', () => {
+    expect(isBlocking(finding('critical'))).toBe(true);
+    expect(isBlocking(finding('high'))).toBe(true);
+    expect(isBlocking(finding('medium'))).toBe(false);
+    expect(isBlocking(finding('low'))).toBe(false);
+  });
+
+  it('blocks medium findings when the threshold is medium', () => {
+    expect(isBlocking(finding('medium'), 'medium')).toBe(true);
+    expect(isBlocking(finding('low'), 'medium')).toBe(false);
+    expect(isBlocking(finding('high'), 'medium')).toBe(true);
+  });
+
+  it('blocks only critical findings when the threshold is critical', () => {
+    expect(isBlocking(finding('high'), 'critical')).toBe(false);
+    expect(isBlocking(finding('critical'), 'critical')).toBe(true);
+  });
+
+  it('parses the input case-insensitively and defaults to high when empty', () => {
+    expect(parseSeverityThreshold('')).toBe('high');
+    expect(parseSeverityThreshold(undefined)).toBe('high');
+    expect(parseSeverityThreshold('  Medium ')).toBe('medium');
+    expect(parseSeverityThreshold('CRITICAL')).toBe('critical');
+    expect(parseSeverityThreshold('low')).toBe('low');
+  });
+
+  it('rejects unknown thresholds instead of silently loosening the scan', () => {
+    expect(() => parseSeverityThreshold('med')).toThrow(/invalid malware scan severity threshold "med"/);
+    expect(() => parseSeverityThreshold('none')).toThrow(/expected one of low, medium, high, critical/);
+  });
+
+  it('labels the blocking severities for messages', () => {
+    expect(blockingSeveritiesLabel()).toBe('high/critical');
+    expect(blockingSeveritiesLabel('medium')).toBe('medium/high/critical');
+    expect(blockingSeveritiesLabel('critical')).toBe('critical');
+  });
+
+  it('counts blocking findings in the job summary using the threshold', () => {
+    const findings = [finding('medium'), finding('high')];
+    expect(renderFindingsSummaryMarkdown(findings)).toContain('2 finding(s), 1 blocking (high/critical).');
+    expect(renderFindingsSummaryMarkdown(findings, 50, 'medium')).toContain(
+      '2 finding(s), 2 blocking (medium/high/critical).',
+    );
   });
 });

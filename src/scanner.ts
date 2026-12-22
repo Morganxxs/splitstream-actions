@@ -9,7 +9,9 @@ import { basename, join, relative } from 'node:path';
  * patterns: leaked credentials, obfuscated code execution, download-and-run
  * shell payloads, reverse shells, cryptominers, remote code loading, and
  * Unicode bidi-control characters used to hide code. Findings carry a
- * severity; callers decide the policy (the Action fails on high/critical).
+ * severity; callers decide the policy via a severity threshold (by default
+ * the Action fails on high/critical; `malware_scan_severity_threshold` moves
+ * the bar).
  */
 
 export type Severity = 'low' | 'medium' | 'high' | 'critical';
@@ -501,8 +503,42 @@ export function scanGitHistory(repoDir: string, options: HistoryScanOptions = {}
   return findings;
 }
 
-export function isBlocking(finding: Finding): boolean {
-  return finding.severity === 'high' || finding.severity === 'critical';
+/** Severities from least to most severe. */
+export const SEVERITIES: readonly Severity[] = ['low', 'medium', 'high', 'critical'];
+
+/** Findings at or above this severity block a run unless configured otherwise. */
+export const DEFAULT_SEVERITY_THRESHOLD: Severity = 'high';
+
+/**
+ * Parses the severity threshold input (case-insensitive, surrounding
+ * whitespace ignored). Empty means the default (`high`). Anything other than
+ * low, medium, high, or critical throws, so a typo never silently loosens the
+ * scan.
+ */
+export function parseSeverityThreshold(value: string | undefined): Severity {
+  const normalized = (value ?? '').trim().toLowerCase();
+  if (normalized === '') return DEFAULT_SEVERITY_THRESHOLD;
+  if (!(SEVERITIES as readonly string[]).includes(normalized)) {
+    throw new Error(
+      `invalid malware scan severity threshold "${value}" (expected one of ${SEVERITIES.join(', ')})`,
+    );
+  }
+  return normalized as Severity;
+}
+
+/** The severities that block at `threshold`, joined for messages: "high/critical". */
+export function blockingSeveritiesLabel(threshold: Severity = DEFAULT_SEVERITY_THRESHOLD): string {
+  return SEVERITIES.slice(SEVERITIES.indexOf(threshold)).join('/');
+}
+
+/**
+ * True when the finding's severity is at or above `threshold` (default
+ * `high`, i.e. high and critical block; `medium` also blocks medium findings;
+ * `critical` blocks only critical ones). Findings below the threshold are
+ * warnings only.
+ */
+export function isBlocking(finding: Finding, threshold: Severity = DEFAULT_SEVERITY_THRESHOLD): boolean {
+  return SEVERITIES.indexOf(finding.severity) >= SEVERITIES.indexOf(threshold);
 }
 
 export function formatFinding(finding: Finding): string {
@@ -520,15 +556,19 @@ function escapeTableCell(value: string): string {
  * (`core.summary`), so reviewers see them on the run page. Rows are capped;
  * any overflow is reported as a count, never silently dropped.
  */
-export function renderFindingsSummaryMarkdown(findings: Finding[], maxRows = 50): string {
+export function renderFindingsSummaryMarkdown(
+  findings: Finding[],
+  maxRows = 50,
+  threshold: Severity = DEFAULT_SEVERITY_THRESHOLD,
+): string {
   const lines: string[] = ['## Malware scan findings', ''];
   if (findings.length === 0) {
     lines.push('No findings.');
     return lines.join('\n');
   }
-  const blocking = findings.filter(isBlocking).length;
+  const blocking = findings.filter((finding) => isBlocking(finding, threshold)).length;
   lines.push(
-    `${findings.length} finding(s), ${blocking} blocking (high/critical).`,
+    `${findings.length} finding(s), ${blocking} blocking (${blockingSeveritiesLabel(threshold)}).`,
     '',
     '| File | Line | Severity | Rule | Message |',
     '| --- | ---: | --- | --- | --- |',
@@ -571,7 +611,7 @@ export function buildJsonReport(findings: Finding[]): JsonReport {
   return {
     version: 1,
     total: findings.length,
-    blocking: findings.filter(isBlocking).length,
+    blocking: findings.filter((finding) => isBlocking(finding)).length,
     findings: findings.map(({ file, line, rule, severity, message }) => ({ file, line, rule, severity, message })),
   };
 }
