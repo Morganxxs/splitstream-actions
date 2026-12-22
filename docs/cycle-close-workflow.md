@@ -29,7 +29,8 @@ time. Run cycle 0 manually because the schedule cannot supply since.
 | config_path | .github/splitstream.yml | Contributor registry path, relative to the checkout. |
 | rpc_url | Empty | Optional Soroban RPC override. Empty selects the endpoint for the registry network: SDF testnet or Gateway mainnet. |
 | manifest_dir | manifests | Generated manifest directory, relative to the checkout. |
-| malware_scan | true | Scan the checkout; high or critical findings fail the action. |
+| malware_scan | true | Scan the checkout; findings at or above the severity threshold fail the action. |
+| malware_scan_severity_threshold | high | Lowest severity that fails the scan: low, medium, high, or critical. Set medium to make medium findings block instead of warn. |
 
 config_path, rpc_url, manifest_dir, and malware_scan are not manual workflow
 inputs. The workflow leaves them unset, so action defaults apply. To expose or
@@ -57,5 +58,6 @@ The workflow requests contents: write, issues: read, and pull-requests: read.
 Keep Stellar secret keys in GitHub Secrets. Never put them in the registry,
 repository variables, logs, or committed files. The fee-bump key is optional.
 
-Related guides: relay-failure-playbook.md and
-manifest-audit-and-rollback.md.
+Related guides: [Backfilling the cycle 0 manifest](./cycle-0-manifest-backfill.md),
+[relay-failure-playbook.md](./relay-failure-playbook.md), and
+[manifest-audit-and-rollback.md](./manifest-audit-and-rollback.md).

@@ -283,7 +283,7 @@ describe('relay account lookup error handling (unit)', () => {
 
     await expect(query).rejects.toThrow(RelayError);
     await expect(query).rejects.toThrow(
-      `cannot load relay account ${sourcePubkey} from Soroban RPC: account not found`,
+      `relay account ${sourcePubkey} does not exist on testnet: fund it with XLM`,
     );
     await expect(query).rejects.toMatchObject({ name: 'RelayError', cause: rpcFailure });
     expect(simulateTransaction).not.toHaveBeenCalled();
