@@ -28134,6 +28134,159 @@ module.exports = {
 
 /***/ }),
 
+/***/ 866:
+/***/ ((__unused_webpack_module, __webpack_exports__, __nccwpck_require__) => {
+
+/* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
+/* harmony export */   z: () => (/* binding */ toSarif)
+/* harmony export */ });
+/* unused harmony export sarifLevel */
+/* harmony import */ var _scanner_js__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(5813);
+
+/**
+ * SARIF 2.1.0 exporter for scanner findings, so GitHub code scanning
+ * (`github/codeql-action/upload-sarif`) can show them as alerts on PRs.
+ */
+const SARIF_SCHEMA = 'https://json.schemastore.org/sarif-2.1.0.json';
+/** Rules that are not regex rules in SCAN_RULES but can still be emitted. */
+const EXTRA_RULES = [
+    { id: 'npmrc-unknown-registry', message: '.npmrc registry override points to an unknown host', severity: 'high' },
+    { id: 'high-entropy-string', message: 'High-entropy string may be a hardcoded credential', severity: 'medium' },
+    { id: 'scan-limit', message: 'Line exceeded the scan length bound', severity: 'low' },
+    { id: 'scan-timeout', message: 'File exceeded the scan time budget', severity: 'low' },
+];
+function sarifLevel(severity) {
+    if (severity === 'high' || severity === 'critical')
+        return 'error';
+    if (severity === 'medium')
+        return 'warning';
+    return 'note';
+}
+/** GitHub's security-severity property (0.0–10.0) for each severity. */
+const SECURITY_SEVERITY = {
+    critical: '9.5',
+    high: '8.0',
+    medium: '5.0',
+    low: '2.0',
+};
+function toSarif(findings, toolVersion = '0.1.0') {
+    const ruleDefs = [
+        ..._scanner_js__WEBPACK_IMPORTED_MODULE_0__/* .SCAN_RULES */ .wF.map((r) => ({ id: r.id, message: r.message, severity: r.severity })),
+        ...EXTRA_RULES,
+    ];
+    const known = new Set(ruleDefs.map((r) => r.id));
+    for (const f of findings) {
+        if (!known.has(f.rule)) {
+            ruleDefs.push({ id: f.rule, message: f.message, severity: f.severity });
+            known.add(f.rule);
+        }
+    }
+    const ruleIndex = new Map(ruleDefs.map((r, i) => [r.id, i]));
+    return {
+        $schema: SARIF_SCHEMA,
+        version: '2.1.0',
+        runs: [
+            {
+                tool: {
+                    driver: {
+                        name: 'splitstream-malware-scan',
+                        version: toolVersion,
+                        informationUri: 'https://github.com/SplitStream-Labs/splitstream-actions',
+                        rules: ruleDefs.map((r) => ({
+                            id: r.id,
+                            shortDescription: { text: r.message },
+                            defaultConfiguration: { level: sarifLevel(r.severity) },
+                            properties: { 'security-severity': SECURITY_SEVERITY[r.severity], tags: ['security'] },
+                        })),
+                    },
+                },
+                results: findings.map((f) => ({
+                    ruleId: f.rule,
+                    ruleIndex: ruleIndex.get(f.rule),
+                    level: sarifLevel(f.severity),
+                    message: { text: f.commit ? `${f.message} (introduced in commit ${f.commit})` : f.message },
+                    locations: [
+                        {
+                            physicalLocation: {
+                                artifactLocation: { uri: f.file, uriBaseId: '%SRCROOT%' },
+                                region: { startLine: Math.max(1, f.line) },
+                            },
+                        },
+                    ],
+                    partialFingerprints: {
+                        primaryLocationLineHash: `${f.rule}:${f.file}:${f.commit ?? ''}:${f.snippet}`,
+                    },
+                    ...(f.commit ? { properties: { commit: f.commit } } : {}),
+                })),
+            },
+        ],
+    };
+}
+
+
+/***/ }),
+
+/***/ 542:
+/***/ ((__unused_webpack_module, __webpack_exports__, __nccwpck_require__) => {
+
+/* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
+/* harmony export */   m: () => (/* binding */ parseScanArgs)
+/* harmony export */ });
+/**
+ * Parses the scan CLI arguments: an optional root directory (default `cwd`),
+ * `--history[=<range>]`, `--sarif <file>`, `--format text|json` and
+ * `--output <path>` (each value flag also as `--flag=value`). Unknown flags,
+ * unsupported formats, missing values and a second root are errors.
+ */
+function parseScanArgs(argv, cwd) {
+    const args = { root: cwd, history: false };
+    let rootSet = false;
+    for (let i = 0; i < argv.length; i++) {
+        const arg = argv[i];
+        if (arg === '--history')
+            args.history = true;
+        else if (arg.startsWith('--history=')) {
+            args.history = true;
+            args.range = arg.slice('--history='.length);
+        }
+        else if (arg === '--sarif') {
+            const next = argv[++i];
+            if (!next)
+                throw new Error('--sarif requires a file path');
+            args.sarif = next;
+        }
+        else if (arg.startsWith('--sarif='))
+            args.sarif = arg.slice('--sarif='.length);
+        else if (arg === '--format' || arg.startsWith('--format=') || arg === '--output' || arg.startsWith('--output=')) {
+            const [flag, inline] = arg.split(/=(.*)/s, 2);
+            const value = inline ?? argv[++i];
+            if (value === undefined || value === '')
+                throw new Error(`${flag} requires a value`);
+            if (flag === '--format') {
+                if (value !== 'text' && value !== 'json') {
+                    throw new Error(`unsupported --format "${value}" (expected text or json)`);
+                }
+                args.format = value;
+            }
+            else {
+                args.output = value;
+            }
+        }
+        else if (arg.startsWith('--'))
+            throw new Error(`unknown option ${arg}`);
+        else if (!rootSet) {
+            args.root = arg;
+            rootSet = true;
+        }
+        else
+            throw new Error(`unexpected argument ${arg}`);
+    }
+    return args;
+}
+
+
+/***/ }),
+
 /***/ 2841:
 /***/ ((module, __unused_webpack___webpack_exports__, __nccwpck_require__) => {
 
@@ -28143,7 +28296,11 @@ __nccwpck_require__.a(module, async (__webpack_handle_async_dependencies__, __we
 /* harmony import */ var node_fs__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__nccwpck_require__.n(node_fs__WEBPACK_IMPORTED_MODULE_1__);
 /* harmony import */ var node_process__WEBPACK_IMPORTED_MODULE_2__ = __nccwpck_require__(1708);
 /* harmony import */ var node_process__WEBPACK_IMPORTED_MODULE_2___default = /*#__PURE__*/__nccwpck_require__.n(node_process__WEBPACK_IMPORTED_MODULE_2__);
-/* harmony import */ var _scanner_js__WEBPACK_IMPORTED_MODULE_3__ = __nccwpck_require__(9729);
+/* harmony import */ var _scan_args_js__WEBPACK_IMPORTED_MODULE_5__ = __nccwpck_require__(542);
+/* harmony import */ var _sarif_js__WEBPACK_IMPORTED_MODULE_3__ = __nccwpck_require__(866);
+/* harmony import */ var _scanner_js__WEBPACK_IMPORTED_MODULE_4__ = __nccwpck_require__(5813);
+
+
 
 
 
@@ -28151,54 +28308,63 @@ __nccwpck_require__.a(module, async (__webpack_handle_async_dependencies__, __we
 /**
  * Standalone runner for the malware scanner.
  *
- * CI runs it on every pull request (`npm run scan`). Git history is scanned as
- * often as the working tree, so a high/critical finding must be fixed in the
- * commit, not skipped locally. Exits 1 when any high or critical finding is
- * present; low/medium findings are annotations only. When running in GitHub
- * Actions, a markdown table of findings is also written to the job summary
- * (`core.summary`) so reviewers see them on the run page.
+ *   npm run scan -- [root] [--history[=<range>]] [--sarif <file>] [--format text|json] [--output <path>]
  *
- * Usage: scan [root] [--format text|json] [--output <path>]
- *   --format json   print a JSON report ({ version, total, blocking, findings[] },
- *                   each finding with file, line, rule, severity, message) to
- *                   stdout instead of annotations; status lines go to stderr.
- *   --output path   also write the JSON report to <path> (any format).
+ * CI runs it on every pull request (`npm run scan`). `--history` also scans
+ * every line ever added in git history (default: all refs), so a secret that
+ * was later deleted is still reported. `--sarif <file>` writes the findings
+ * as SARIF 2.1.0 for GitHub code scanning. `--format json` prints a JSON
+ * report ({ version, total, blocking, findings[] }, each finding with file,
+ * line, rule, severity, message) to stdout instead of annotations; status
+ * lines then go to stderr. `--output <path>` also writes the JSON report to
+ * <path> (any format). Exits 1 when any high or critical finding is present;
+ * low/medium findings are annotations only. When running in GitHub Actions, a
+ * markdown table of findings is also written to the job summary
+ * (`core.summary`) so reviewers see them on the run page.
  */
 let args;
 try {
-    args = (0,_scanner_js__WEBPACK_IMPORTED_MODULE_3__/* .parseScanArgs */ .my)(node_process__WEBPACK_IMPORTED_MODULE_2___default().argv.slice(2));
+    args = (0,_scan_args_js__WEBPACK_IMPORTED_MODULE_5__/* .parseScanArgs */ .m)(node_process__WEBPACK_IMPORTED_MODULE_2___default().argv.slice(2), node_process__WEBPACK_IMPORTED_MODULE_2___default().cwd());
 }
 catch (error) {
     console.error(`scan: ${error.message}`);
-    console.error('usage: scan [root] [--format text|json] [--output <path>]');
+    console.error('usage: scan [root] [--history[=<range>]] [--sarif <file>] [--format text|json] [--output <path>]');
     node_process__WEBPACK_IMPORTED_MODULE_2___default().exit(2);
 }
-const root = args.root ?? node_process__WEBPACK_IMPORTED_MODULE_2___default().cwd();
-const findings = (0,_scanner_js__WEBPACK_IMPORTED_MODULE_3__/* .scanDirectory */ .vc)(root);
-const blocking = findings.filter(_scanner_js__WEBPACK_IMPORTED_MODULE_3__/* .isBlocking */ .Us);
+const findings = (0,_scanner_js__WEBPACK_IMPORTED_MODULE_4__/* .scanDirectory */ .vc)(args.root);
+if (args.history) {
+    findings.push(...(0,_scanner_js__WEBPACK_IMPORTED_MODULE_4__/* .scanGitHistory */ .qW)(args.root, args.range ? { range: args.range } : {}));
+}
+const blocking = findings.filter((finding) => (0,_scanner_js__WEBPACK_IMPORTED_MODULE_4__/* .isBlocking */ .Us)(finding));
 const json = args.format === 'json';
+// In JSON mode stdout carries only the report; status lines go to stderr.
+const status = json ? console.error : console.log;
 if (json) {
-    node_process__WEBPACK_IMPORTED_MODULE_2___default().stdout.write((0,_scanner_js__WEBPACK_IMPORTED_MODULE_3__/* .renderFindingsJson */ .lg)(findings));
+    node_process__WEBPACK_IMPORTED_MODULE_2___default().stdout.write((0,_scanner_js__WEBPACK_IMPORTED_MODULE_4__/* .renderFindingsJson */ .lg)(findings));
 }
 else {
     for (const finding of findings) {
-        const level = (0,_scanner_js__WEBPACK_IMPORTED_MODULE_3__/* .isBlocking */ .Us)(finding) ? 'error' : 'warning';
-        console.log(`::${level} file=${finding.file},line=${finding.line},title=${finding.rule}::${(0,_scanner_js__WEBPACK_IMPORTED_MODULE_3__/* .formatFinding */ .tf)(finding)}`);
+        const level = (0,_scanner_js__WEBPACK_IMPORTED_MODULE_4__/* .isBlocking */ .Us)(finding) ? 'error' : 'warning';
+        console.log(`::${level} file=${finding.file},line=${finding.line},title=${finding.rule}::${(0,_scanner_js__WEBPACK_IMPORTED_MODULE_4__/* .formatFinding */ .tf)(finding)}`);
     }
 }
 if (args.output !== undefined) {
-    (0,node_fs__WEBPACK_IMPORTED_MODULE_1__.writeFileSync)(args.output, (0,_scanner_js__WEBPACK_IMPORTED_MODULE_3__/* .renderFindingsJson */ .lg)(findings));
+    (0,node_fs__WEBPACK_IMPORTED_MODULE_1__.writeFileSync)(args.output, (0,_scanner_js__WEBPACK_IMPORTED_MODULE_4__/* .renderFindingsJson */ .lg)(findings));
+}
+if (args.sarif) {
+    (0,node_fs__WEBPACK_IMPORTED_MODULE_1__.writeFileSync)(args.sarif, `${JSON.stringify((0,_sarif_js__WEBPACK_IMPORTED_MODULE_3__/* .toSarif */ .z)(findings), null, 2)}\n`);
+    status(`wrote SARIF to ${args.sarif}`);
 }
 if ((node_process__WEBPACK_IMPORTED_MODULE_2___default().env).GITHUB_STEP_SUMMARY) {
-    await _actions_core__WEBPACK_IMPORTED_MODULE_0__/* .summary */ .z.addRaw((0,_scanner_js__WEBPACK_IMPORTED_MODULE_3__/* .renderFindingsSummaryMarkdown */ .uY)(findings), true).write();
+    await _actions_core__WEBPACK_IMPORTED_MODULE_0__/* .summary */ .z.addRaw((0,_scanner_js__WEBPACK_IMPORTED_MODULE_4__/* .renderFindingsSummaryMarkdown */ .uY)(findings), true).write();
 }
-const status = json ? console.error : console.log;
+const scope = args.history ? `${args.root} (working tree + git history)` : args.root;
 if (blocking.length > 0) {
-    console.error(`malware scan failed: ${blocking.length} high/critical finding(s) in ${root}`);
+    console.error(`malware scan failed: ${blocking.length} high/critical finding(s) in ${scope}`);
     (node_process__WEBPACK_IMPORTED_MODULE_2___default().exitCode) = 1;
 }
 else {
-    status(`malware scan OK: ${findings.length} low/medium finding(s) in ${root}`);
+    status(`malware scan OK: ${findings.length} low/medium finding(s) in ${scope}`);
 }
 
 __webpack_async_result__();
@@ -28206,22 +28372,25 @@ __webpack_async_result__();
 
 /***/ }),
 
-/***/ 9729:
+/***/ 5813:
 /***/ ((__unused_webpack_module, __webpack_exports__, __nccwpck_require__) => {
 
 
 // EXPORTS
 __nccwpck_require__.d(__webpack_exports__, {
+  wF: () => (/* binding */ SCAN_RULES),
   tf: () => (/* binding */ formatFinding),
   Us: () => (/* binding */ isBlocking),
-  my: () => (/* binding */ parseScanArgs),
   lg: () => (/* binding */ renderFindingsJson),
   uY: () => (/* binding */ renderFindingsSummaryMarkdown),
-  vc: () => (/* binding */ scanDirectory)
+  vc: () => (/* binding */ scanDirectory),
+  qW: () => (/* binding */ scanGitHistory)
 });
 
-// UNUSED EXPORTS: SCAN_RULES, buildJsonReport, scanText
+// UNUSED EXPORTS: DEFAULT_ALLOWED_REGISTRY_HOSTS, buildJsonReport, findHighEntropyToken, parseGitLogPatch, scanNpmrc, scanText, shannonEntropy
 
+;// CONCATENATED MODULE: external "node:child_process"
+const external_node_child_process_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:child_process");
 // EXTERNAL MODULE: external "node:fs"
 var external_node_fs_ = __nccwpck_require__(3024);
 ;// CONCATENATED MODULE: external "node:path"
@@ -28229,6 +28398,25 @@ const external_node_path_namespaceObject = __WEBPACK_EXTERNAL_createRequire(impo
 ;// CONCATENATED MODULE: ./src/scanner.ts
 
 
+
+/** Registries a committed `.npmrc` may point at without a finding. */
+const DEFAULT_ALLOWED_REGISTRY_HOSTS = [
+    'registry.npmjs.org',
+    'registry.yarnpkg.com',
+    'npm.pkg.github.com',
+];
+/**
+ * Files whose contents are expected to be full of hashes (integrity
+ * checksums), so entropy detection is skipped for them.
+ */
+const ENTROPY_SKIP_FILES = new Set([
+    'package-lock.json',
+    'npm-shrinkwrap.json',
+    'yarn.lock',
+    'pnpm-lock.yaml',
+    'Cargo.lock',
+    'go.sum',
+]);
 const DEFAULT_IGNORE = [
     '.git/',
     'node_modules/',
@@ -28236,6 +28424,7 @@ const DEFAULT_IGNORE = [
     'target/',
     'src/scanner.ts',
     'test/scanner.test.ts',
+    'test/scanner-extensions.test.ts',
     'test/fixtures/',
 ];
 const SCAN_RULES = [
@@ -28312,6 +28501,18 @@ const SCAN_RULES = [
         pattern: /\b(?:require|import)\s*\(\s*['"]https?:\/\//,
     },
     {
+        // exec/execFile/spawn (and their *Sync forms) called with a command built
+        // by interpolation — a template literal containing `${...}` or a string
+        // concatenated with `+` — and `shell: true` on the same line. The shell
+        // re-parses the interpolated value, so untrusted input becomes commands.
+        // The template branch uses a lookahead plus a single `[^`]*` run so
+        // matching stays linear on long lines.
+        id: 'shell-injection',
+        severity: 'high',
+        message: 'child_process call with shell: true and an interpolated command (command injection)',
+        pattern: /\b(?:exec|execFile|spawn)(?:Sync)?\s*\(\s*(?:`(?=[^`]*\$\{)[^`]*`|['"][^'"]*['"]\s*\+)[^\n]*?\bshell\s*:\s*true\b/,
+    },
+    {
         id: 'bidi-control',
         severity: 'medium',
         message: 'Unicode bidirectional control character can hide code',
@@ -28324,6 +28525,100 @@ const SCAN_RULES = [
         pattern: /\b(?:password|passwd|api[_-]?key|secret[_-]?key|access[_-]?token)\s*[:=]\s*['"][^'"]{8,}['"]/i,
     },
 ];
+/** Shannon entropy of a string, in bits per character. */
+function shannonEntropy(value) {
+    if (value.length === 0)
+        return 0;
+    const counts = new Map();
+    for (const ch of value)
+        counts.set(ch, (counts.get(ch) ?? 0) + 1);
+    let entropy = 0;
+    for (const count of counts.values()) {
+        const p = count / value.length;
+        entropy -= p * Math.log2(p);
+    }
+    return entropy;
+}
+const HEX_TOKEN = /^[0-9a-fA-F]+$/;
+// '/' is deliberately excluded so URL paths split into short segments.
+const BASE64_TOKEN = /[A-Za-z0-9+_-]{32,}={0,2}/g;
+/** Minimum entropy (bits/char) for a base64-ish token of 32+ chars. */
+const BASE64_ENTROPY_THRESHOLD = 4.5;
+/**
+ * Hex blobs look identical to hashes (commit SHAs, WASM/Merkle digests), so
+ * they are only flagged on a line that also names a credential.
+ */
+const HEX_MIN_LENGTH = 32;
+const HEX_ENTROPY_THRESHOLD = 3.0;
+const CREDENTIAL_KEYWORD = /(?:secret|passw(?:or)?d|api[_-]?key|private[_-]?key|token|credential|auth)/i;
+/**
+ * Returns the first long, random-looking base64 or hex token on a line, or
+ * undefined. Credentials that match no fixed token pattern are still
+ * statistically random; plain identifiers, words, and paths are not.
+ */
+function findHighEntropyToken(line) {
+    BASE64_TOKEN.lastIndex = 0;
+    let match;
+    while ((match = BASE64_TOKEN.exec(line)) !== null) {
+        const token = match[0].replace(/=+$/, '');
+        if (HEX_TOKEN.test(token)) {
+            if (token.length >= HEX_MIN_LENGTH &&
+                CREDENTIAL_KEYWORD.test(line) &&
+                shannonEntropy(token) >= HEX_ENTROPY_THRESHOLD) {
+                return token;
+            }
+            continue;
+        }
+        // Require mixed character classes so long identifiers/paths do not match.
+        const classes = Number(/[a-z]/.test(token)) + Number(/[A-Z]/.test(token)) + Number(/[0-9]/.test(token));
+        if (classes < 3)
+            continue;
+        if (shannonEntropy(token) >= BASE64_ENTROPY_THRESHOLD)
+            return token;
+    }
+    return undefined;
+}
+const NPMRC_REGISTRY_LINE = /^\s*(?:@[^:\s]+:)?registry\s*=\s*(\S+)/i;
+/**
+ * Flags `.npmrc` registry overrides that point at a host outside the
+ * allowlist: a committed `.npmrc` silently redirects every `npm install`.
+ */
+function scanNpmrc(file, content, allowedHosts = DEFAULT_ALLOWED_REGISTRY_HOSTS) {
+    const allowed = new Set(allowedHosts.map((h) => h.toLowerCase()));
+    const findings = [];
+    const lines = content.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (/^\s*[#;]/.test(line))
+            continue;
+        const match = NPMRC_REGISTRY_LINE.exec(line);
+        if (!match)
+            continue;
+        let host;
+        try {
+            host = new URL(match[1]).hostname.toLowerCase();
+        }
+        catch {
+            host = '';
+        }
+        if (host !== '' && allowed.has(host))
+            continue;
+        findings.push({
+            file,
+            line: i + 1,
+            rule: 'npmrc-unknown-registry',
+            severity: 'high',
+            message: host
+                ? `.npmrc registry override points to unknown host "${host}"`
+                : '.npmrc registry override is not a valid URL',
+            snippet: snippetOf(line),
+        });
+    }
+    return findings;
+}
+function isNpmrc(file) {
+    return (0,external_node_path_namespaceObject.basename)(file) === '.npmrc';
+}
 function snippetOf(line) {
     const trimmed = line.trim();
     return trimmed.length > 160 ? `${trimmed.slice(0, 157)}...` : trimmed;
@@ -28342,6 +28637,7 @@ function scanText(file, content, options = {}) {
     const maxScanMs = options.maxScanMsPerFile ?? 1_000;
     const now = options.now ?? Date.now;
     const deadline = now() + maxScanMs;
+    const checkEntropy = (options.entropy ?? true) && !ENTROPY_SKIP_FILES.has((0,external_node_path_namespaceObject.basename)(file));
     const findings = [];
     const lines = content.split(/\r?\n/);
     for (let i = 0; i < lines.length; i++) {
@@ -28384,7 +28680,22 @@ function scanText(file, content, options = {}) {
                 snippet: snippetOf(line),
             });
         }
+        if (checkEntropy) {
+            const token = findHighEntropyToken(line);
+            if (token !== undefined) {
+                findings.push({
+                    file,
+                    line: i + 1,
+                    rule: 'high-entropy-string',
+                    severity: 'medium',
+                    message: `High-entropy string (${token.length} chars) may be a hardcoded credential`,
+                    snippet: snippetOf(line),
+                });
+            }
+        }
     }
+    if (isNpmrc(file))
+        findings.push(...scanNpmrc(file, content, options.allowedRegistryHosts));
     return findings;
 }
 function isIgnored(relPath, ignores) {
@@ -28425,11 +28736,94 @@ function scanDirectory(rootDir, options = {}) {
     walk(rootDir);
     return findings;
 }
+/**
+ * Parses `git log -p --unified=0` output into the lines each commit added,
+ * keyed by commit and file with their new-file line numbers.
+ */
+function parseGitLogPatch(output) {
+    const chunks = [];
+    let commit = '';
+    let current;
+    let nextLine = 0;
+    for (const raw of output.split('\n')) {
+        const commitMatch = /^commit ([0-9a-f]{7,64})\b/.exec(raw);
+        if (commitMatch) {
+            commit = commitMatch[1];
+            current = undefined;
+            continue;
+        }
+        if (raw.startsWith('diff --git ')) {
+            current = undefined;
+            continue;
+        }
+        if (raw.startsWith('+++ ')) {
+            const path = raw.slice(4);
+            if (path === '/dev/null') {
+                current = undefined;
+                continue;
+            }
+            current = { commit, file: path.replace(/^b\//, ''), lines: [] };
+            chunks.push(current);
+            continue;
+        }
+        const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
+        if (hunk) {
+            nextLine = Number(hunk[1]);
+            continue;
+        }
+        if (current && raw.startsWith('+')) {
+            current.lines.push({ line: nextLine, text: raw.slice(1) });
+            nextLine++;
+        }
+    }
+    return chunks;
+}
+/**
+ * Scans every line ever added in git history, so a secret that was committed
+ * and later deleted is still reported. Each finding carries the commit that
+ * introduced it. Ignored paths and the usual bounds apply.
+ */
+function scanGitHistory(repoDir, options = {}) {
+    const ignores = [...DEFAULT_IGNORE, ...(options.ignore ?? [])];
+    const output = (0,external_node_child_process_namespaceObject.execFileSync)('git', [
+        '-C',
+        repoDir,
+        'log',
+        '-p',
+        '--no-color',
+        '--no-ext-diff',
+        '--no-renames',
+        '--unified=0',
+        '--format=commit %H',
+        options.range ?? '--all',
+    ], { encoding: 'utf8', maxBuffer: options.maxBuffer ?? 256 * 1024 * 1024 });
+    const findings = [];
+    const seen = new Set();
+    // git log is newest-first; walk oldest-first so each leak is reported once,
+    // at the commit that introduced it.
+    for (const chunk of parseGitLogPatch(output).reverse()) {
+        if (isIgnored(chunk.file, ignores))
+            continue;
+        for (const { line, text } of chunk.lines) {
+            if (text.includes('\u0000'))
+                continue;
+            for (const finding of scanText(chunk.file, text, options)) {
+                const key = `${finding.file}\u0000${finding.rule}\u0000${text.trim()}`;
+                if (seen.has(key))
+                    continue;
+                seen.add(key);
+                findings.push({ ...finding, line, commit: chunk.commit });
+            }
+        }
+    }
+    return findings;
+}
 function isBlocking(finding) {
     return finding.severity === 'high' || finding.severity === 'critical';
 }
 function formatFinding(finding) {
-    return `${finding.file}:${finding.line} [${finding.severity}] ${finding.rule}: ${finding.message}`;
+    const at = finding.commit ? ` (commit ${finding.commit.slice(0, 12)})` : '';
+    return `${finding.file}:${finding.line}${at} [${finding.severity}] ${finding.rule}: ${finding.message}`;
 }
 /** Escapes a value for safe inclusion in a markdown table cell. */
 function escapeTableCell(value) {
@@ -28473,43 +28867,6 @@ function buildJsonReport(findings) {
 /** Serializes the JSON report (pretty-printed, trailing newline). */
 function renderFindingsJson(findings) {
     return `${JSON.stringify(buildJsonReport(findings), null, 2)}\n`;
-}
-/**
- * Parses the scan CLI arguments: an optional root directory, `--format
- * text|json` (or `--format=...`, default text), and `--output <path>` (or
- * `--output=...`) to write the JSON report to a file. Unknown flags,
- * unsupported formats, missing values, and a second root are errors.
- */
-function parseScanArgs(argv) {
-    const args = { root: undefined, format: 'text', output: undefined };
-    for (let i = 0; i < argv.length; i++) {
-        const arg = argv[i];
-        const [flag, inline] = arg.startsWith('--') ? arg.split(/=(.*)/s, 2) : [arg];
-        if (flag === '--format' || flag === '--output') {
-            const value = inline ?? argv[++i];
-            if (value === undefined || value === '')
-                throw new Error(`${flag} requires a value`);
-            if (flag === '--format') {
-                if (value !== 'text' && value !== 'json') {
-                    throw new Error(`unsupported --format "${value}" (expected text or json)`);
-                }
-                args.format = value;
-            }
-            else {
-                args.output = value;
-            }
-        }
-        else if (arg.startsWith('--')) {
-            throw new Error(`unknown option ${arg}`);
-        }
-        else if (args.root === undefined) {
-            args.root = arg;
-        }
-        else {
-            throw new Error(`unexpected argument ${arg}`);
-        }
-    }
-    return args;
 }
 
 
